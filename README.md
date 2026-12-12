@@ -84,6 +84,13 @@ make api
 
 Alternatively, run `uv run uvicorn src.api:app`. If `API_BEARER_TOKEN` is not
 set, a token is generated and printed to the server console at startup.
+To use a fixed token and an optional server-side OpenAI key instead:
+
+```bash
+export API_BEARER_TOKEN='replace-with-a-long-random-token'
+export OPENAI_API_KEY='replace-with-your-openai-key'
+make api
+```
 
 Open `/docs` and use **Authorize** to enter the bearer token and your OpenAI API
 key. The OpenAI key is sent with each request; it overrides `OPENAI_API_KEY` in
