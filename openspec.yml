@@ -1,12 +1,14 @@
 openapi: 3.1.0
 info:
   title: Chat with my database API
-  version: 0.1.1
+  version: 0.1.2
 paths:
   /v1/ai/query:
     post:
       operationId: queryDatabase
       security:
+        - bearerAuth: []
+          openAIKey: []
         - bearerAuth: []
       requestBody:
         required: true
@@ -37,6 +39,11 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
+    openAIKey:
+      type: apiKey
+      in: header
+      name: X-OpenAI-Key
+      description: Optional when the server has an OPENAI_API_KEY configured.
   schemas:
     Employee:
       type: object

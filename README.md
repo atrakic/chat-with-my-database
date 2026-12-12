@@ -76,20 +76,29 @@ uv run python -m src.cli insert-row employees '{"name":"Ada","title":"Engineer",
 
 ## AI API
 
-Set `OPENAI_API_KEY` in the API server's environment, then run:
+Start the API:
 
 ```bash
 make api
 ```
 
 Alternatively, run `uv run uvicorn src.api:app`. If `API_BEARER_TOKEN` is not
-set, a token is generated and printed to the server console at startup. Set it
-in another shell to use it in the example below:
+set, a token is generated and printed to the server console at startup.
+
+Open `/docs` and use **Authorize** to enter the bearer token and your OpenAI API
+key. The OpenAI key is sent with each request; it overrides `OPENAI_API_KEY` in
+the server environment, which remains available as a fallback. Send keys only
+over HTTPS (except when connecting locally). Swagger displays the key in its
+generated curl command; avoid sharing it. Protect request headers from logging.
+
+For example:
 
 ```bash
 API_BEARER_TOKEN=...
+OPENAI_API_KEY=...
 curl -X POST http://127.0.0.1:8000/v1/ai/query \
   -H "Authorization: Bearer $API_BEARER_TOKEN" \
+  -H "X-OpenAI-Key: $OPENAI_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"question":"Show all data"}'
 ```

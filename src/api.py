@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.routing import APIRoute
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
@@ -59,6 +59,9 @@ bearer_scheme = HTTPBearer(auto_error=False)
 question_schema = load_contract()["components"]["schemas"]["AIQuery"]["properties"][
     "question"
 ]
+openai_key_header = load_contract()["components"]["securitySchemes"]["openAIKey"][
+    "name"
+]
 
 
 class AIQuery(BaseModel):
@@ -89,8 +92,17 @@ def require_api_token(
 @app.post(
     operation_path("queryDatabase", "post"), dependencies=[Depends(require_api_token)]
 )
-def query_database(request: AIQuery) -> list[dict[str, object]]:
-    if not os.getenv("OPENAI_API_KEY"):
+def query_database(
+    request: AIQuery,
+    openai_key: Annotated[str | None, Header(alias=openai_key_header)] = None,
+) -> list[dict[str, object]]:
+    if openai_key is not None:
+        openai_key = openai_key.strip()
+        if not openai_key:
+            raise HTTPException(
+                status_code=422, detail="OpenAI API key must not be blank."
+            )
+    if openai_key is None and not os.getenv("OPENAI_API_KEY"):
         raise HTTPException(status_code=503, detail="OpenAI API key is not configured.")
 
     question = request.question.strip()
@@ -98,7 +110,7 @@ def query_database(request: AIQuery) -> list[dict[str, object]]:
         raise HTTPException(status_code=422, detail="Question must not be blank.")
     try:
         with get_db() as conn:
-            result = process_agent(question, conn)
+            result = process_agent(question, conn, api_key=openai_key)
     except (sqlite3.OperationalError, SchemaMismatchError) as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
 
