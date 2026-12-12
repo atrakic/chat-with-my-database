@@ -68,5 +68,10 @@ components:
       properties:
         question:
           type: string
+          examples:
+            - Show all data
+            - What tables are available?
+            - How many rows are in each table?
+            - Summarize the numeric columns
           minLength: 1
           maxLength: 2000
