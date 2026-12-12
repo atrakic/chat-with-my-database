@@ -1,8 +1,6 @@
 ARG PYTHON_VERSION=3.12
 
-# Use a Python image with uv pre-installed
 FROM python:${PYTHON_VERSION}-slim AS builder
-
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 RUN <<EOF
     uv --version
@@ -32,7 +30,6 @@ RUN --mount=type=cache,target=/cache \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     uv sync --no-dev --no-editable --no-install-project
 
-# Copy the project into the builder - COPY is affected by `.dockerignore`
 COPY . /src
 
 # Sync the project - it will be installed in /app/
@@ -45,10 +42,9 @@ WORKDIR /app
 COPY --from=builder --chown=app:app /app/ /app/
 COPY --chown=app:app /src/ ./
 
-# Place executables in the environment at the front of the path
 ENV PATH="/app/bin:$PATH"
 
 EXPOSE 8501
 HEALTHCHECK CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health')"
 
-ENTRYPOINT ["python", "-m", "streamlit", "run", "main.py", "--browser.gatherUsageStats", "false", "--server.port=8501", "--server.address=0.0.0.0"]
+ENTRYPOINT ["python", "-m", "streamlit", "run", "ui.py", "--browser.gatherUsageStats", "false", "--server.port=8501", "--server.address=0.0.0.0"]

@@ -1,11 +1,15 @@
 import asyncio
 import os
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 from pydantic import BaseModel
 from pydantic_ai import Agent
 from pydantic_ai.models.openai import OpenAIChatModel
 
+
+DATABASE_URL = "mydatabase.db"
 
 DB_SCHEMA = """
     CREATE TABLE IF NOT EXISTS employees (
@@ -24,9 +28,24 @@ class MyModel(BaseModel):
     sql_query: str
 
 
-def init_db() -> None:
+@contextmanager
+def get_db() -> Iterator[sqlite3.Connection]:
+    """Get a database connection."""
+    conn = sqlite3.connect(DATABASE_URL)
+    conn.row_factory = sqlite3.Row
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
+def init_db(conn: sqlite3.Connection | None = None) -> None:
     """Initialize the database with sample data."""
-    conn = sqlite3.connect("mydatabase.db")
+    if conn is None:
+        with get_db() as db_conn:
+            init_db(db_conn)
+        return
+
     cursor = conn.cursor()
     cursor.execute(DB_SCHEMA)
 
@@ -42,21 +61,26 @@ def init_db() -> None:
         cursor.executemany("INSERT INTO employees VALUES (?, ?, ?, ?, ?)", sample_data)
 
     conn.commit()
-    conn.close()
 
 
-def _execute_sql(query: str) -> list[dict[str, object]]:
-    conn = sqlite3.connect("mydatabase.db")
+def _execute_sql(
+    query: str, conn: sqlite3.Connection | None = None
+) -> list[dict[str, object]]:
+    if conn is None:
+        with get_db() as db_conn:
+            return _execute_sql(query, db_conn)
+
     conn.row_factory = sqlite3.Row
     cursor = conn.cursor()
     cursor.execute(query)
     rows = cursor.fetchall()
-    conn.close()
     return [dict(row) for row in rows]
 
 
 # https://platform.openai.com/settings/organization/usage
-def process_agent(user_input: str) -> list[dict[str, object]] | str:
+def process_agent(
+    user_input: str, conn: sqlite3.Connection | None = None
+) -> list[dict[str, object]] | str:
     """Process agent, run SQL, and return query results."""
     model_name = os.getenv("PYDANTIC_AI_MODEL", "gpt-4o")
     model = OpenAIChatModel(model_name=model_name)
@@ -85,7 +109,7 @@ def process_agent(user_input: str) -> list[dict[str, object]] | str:
             return "Only SELECT queries are allowed."
         if ";" in sql_query[:-1]:
             return "Only single SELECT statements are allowed."
-        results = _execute_sql(sql_query)
+        results = _execute_sql(sql_query, conn)
         if not results:
             return "No results found."
         return results

@@ -24,7 +24,7 @@ It leverages AI to translate user queries into SQL commands, making database man
 
 4. Start the application:
    ```bash
-   uv run src/main.py
+   uv run src/ui.py
    ```
 
 5. Open the application in your browser and start interacting with database using natural language queries.

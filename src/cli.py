@@ -1,23 +1,24 @@
 import argparse
-import sqlite3
+
+from src.utils import get_db
+from src.utils import init_db
 
 
-def insert_record(name, title, department, salary):
+def insert_record(name: str, title: str, department: str, salary: float) -> None:
     """Insert a record into the employees table."""
-    conn = sqlite3.connect("mydatabase.db")
-    cursor = conn.cursor()
-
     try:
-        cursor.execute(
-            "INSERT INTO employees (name, title, department, salary) VALUES (?, ?, ?, ?)",
-            (name, title, department, salary),
-        )
-        conn.commit()
+        with get_db() as conn:
+            init_db(conn)
+            cursor = conn.cursor()
+            cursor.execute(
+                "INSERT INTO employees (name, title, department, salary) "
+                "VALUES (?, ?, ?, ?)",
+                (name, title, department, salary),
+            )
+            conn.commit()
         print(f"Record inserted: {name}, {title}, {department}, {salary}")
     except Exception as e:
         print(f"Error inserting record: {str(e)}")
-    finally:
-        conn.close()
 
 
 def main():
