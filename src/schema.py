@@ -223,7 +223,7 @@ def insert_row(conn: sqlite3.Connection, table: str, values: dict[str, Any]) -> 
         conn.execute(f"INSERT INTO {_quote(table)} DEFAULT VALUES")
 
 
-def load_sample_data(conn: sqlite3.Connection) -> None:
+def load_sample_data(conn: sqlite3.Connection, *, allow_empty: bool = False) -> bool:
     """Insert missing sample rows without changing existing records."""
     check_database_schema(conn)
     samples = [
@@ -235,6 +235,8 @@ def load_sample_data(conn: sqlite3.Connection) -> None:
         if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
             raise ValueError(f"Sample data for {table!r} must be a list of objects.")
     if not samples or not any(rows for _, rows in samples):
+        if allow_empty:
+            return False
         raise ValueError("No sample data declared in the specification.")
     for table, rows in samples:
         for row in rows:
@@ -245,3 +247,4 @@ def load_sample_data(conn: sqlite3.Connection) -> None:
                 tuple(row.values()),
             ).fetchone():
                 insert_row(conn, table, row)
+    return True

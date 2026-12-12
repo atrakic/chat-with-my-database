@@ -1,8 +1,9 @@
 import asyncio
 import os
 import sqlite3
+import tempfile
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 from openai import APIError, OpenAI
@@ -13,9 +14,9 @@ from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
 
 if __package__:
-    from .schema import check_database_schema, initialize_schema
+    from .schema import check_database_schema, initialize_schema, load_sample_data
 else:
-    from schema import check_database_schema, initialize_schema
+    from schema import check_database_schema, initialize_schema, load_sample_data
 
 DATABASE_URL = os.getenv("DATABASE_URL", "mydatabase.db")
 
@@ -47,6 +48,27 @@ def init_db(conn: sqlite3.Connection | None = None) -> None:
             db_conn.close()
         return
     initialize_schema(conn)
+
+
+def init_missing_db() -> None:
+    """Create and seed a database only if its path does not already exist."""
+    database = Path(DATABASE_URL)
+    if database.exists():
+        return
+
+    fd, temp_name = tempfile.mkstemp(prefix=f".{database.name}.", dir=database.parent)
+    os.close(fd)
+    try:
+        with closing(sqlite3.connect(temp_name)) as conn, conn:
+            conn.execute("BEGIN")
+            initialize_schema(conn)
+            load_sample_data(conn, allow_empty=True)
+        try:
+            os.link(temp_name, database)
+        except FileExistsError:
+            return
+    finally:
+        Path(temp_name).unlink()
 
 
 def _execute_sql(

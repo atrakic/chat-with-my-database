@@ -2,15 +2,16 @@ import os
 import sqlite3
 
 import streamlit as st
+import yaml
 from dotenv import load_dotenv
 from openai import APIError, AuthenticationError
 
 if __package__:
-    from .schema import SchemaMismatchError, check_database_schema
-    from .utils import get_db, process_agent, validate_api_key
+    from .schema import check_database_schema
+    from .utils import get_db, init_missing_db, process_agent, validate_api_key
 else:
-    from schema import SchemaMismatchError, check_database_schema
-    from utils import get_db, process_agent, validate_api_key
+    from schema import check_database_schema
+    from utils import get_db, init_missing_db, process_agent, validate_api_key
 
 
 def main() -> None:
@@ -19,6 +20,14 @@ def main() -> None:
     st.caption(
         "Use natural language to query SQLite database. Powered by OpenAI's GPT models and Pydantic AI."
     )
+
+    try:
+        init_missing_db()
+        with get_db() as conn:
+            check_database_schema(conn)
+    except (OSError, sqlite3.Error, ValueError, yaml.YAMLError) as error:
+        st.error(f"Database initialization or validation failed: {error}")
+        st.stop()
 
     if "api_key" not in st.session_state:
         st.session_state.api_key = os.getenv("OPENAI_API_KEY")
@@ -44,13 +53,6 @@ def main() -> None:
             st.session_state.api_key = api_key_input
         else:
             st.stop()
-
-    try:
-        with get_db() as conn:
-            check_database_schema(conn)
-    except (sqlite3.OperationalError, SchemaMismatchError) as error:
-        st.error(f"Database unavailable or schema mismatch: {error}")
-        st.stop()
 
     user_input = st.text_input(
         "Ask a question about my data:",

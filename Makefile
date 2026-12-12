@@ -1,7 +1,7 @@
 MAKEFLAGS += --silent
 .DEFAULT_GOAL := help
 
-.PHONY: help init init-db init-db-samples ui api docker sync test clean validate
+.PHONY: help init init-db init-db-samples ui api docker docker-healthcheck sync test clean validate
 
 help:
 	printf '%s\n' \
@@ -33,13 +33,14 @@ ui api:
 init-db-samples:
 	uv run python -m src.cli load-samples
 
-
-OPTIONS ?= --build --remove-orphans #--force-recreate
 APP ?= app
+OPTIONS ?= --build --remove-orphans #--force-recreate
 
 docker:
 	docker-compose up $(OPTIONS) -d
-	docker inspect $(APP) --format "{{ (index (.State.Health.Log) 0).Output }}"
+
+docker-healthcheck:
+	docker inspect $(APP) --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}No healthcheck configured{{end}}'
 
 test:
 	PYTHONPATH=. uv run pytest tests

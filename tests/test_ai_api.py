@@ -28,15 +28,17 @@ def test_direct_execution_starts_server(monkeypatch):
 
 
 @pytest.fixture
-def api_setup(monkeypatch, tmp_path):
+def api_setup(monkeypatch, tmp_path, spec_file):
+    _, save = spec_file
+    save()
     monkeypatch.setenv("API_BEARER_TOKEN", "test-token")
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     monkeypatch.setattr(utils, "DATABASE_URL", str(tmp_path / "test.db"))
     utils.init_db()
     load_samples()
     with utils.get_db() as conn:
-        conn.execute("CREATE TABLE departments (name TEXT, location TEXT)")
-        conn.execute("INSERT INTO departments VALUES ('Engineering', 'Sarajevo')")
+        conn.execute("CREATE TABLE details (record_id INTEGER, label TEXT)")
+        conn.execute("INSERT INTO details VALUES (1, 'Detail')")
         conn.commit()
     with TestClient(app) as client:
         yield client
@@ -48,8 +50,8 @@ def test_ai_query_uses_all_table_schemas(api_setup, monkeypatch):
     agent.return_value.run = AsyncMock(
         return_value=SimpleNamespace(
             output=utils.MyModel(
-                sql_query="SELECT e.name, d.location FROM employees e "
-                "JOIN departments d ON e.department = d.name"
+                sql_query="SELECT r.name, d.label FROM records r "
+                "JOIN details d ON r.id = d.record_id"
             )
         )
     )
@@ -58,21 +60,21 @@ def test_ai_query_uses_all_table_schemas(api_setup, monkeypatch):
     response = api_setup.post(
         "/v1/ai/query",
         headers={"Authorization": "Bearer test-token"},
-        json={"question": "Where do employees work?"},
+        json={"question": "Show records and details"},
     )
 
     assert response.status_code == 200
-    assert response.json() == [{"name": "John Smith", "location": "Sarajevo"}]
+    assert response.json() == [{"name": "Example", "label": "Detail"}]
     prompt = agent.call_args.kwargs["system_prompt"]
-    assert "CREATE TABLE departments" in prompt
-    assert 'CREATE TABLE "employees"' in prompt
+    assert "CREATE TABLE details" in prompt
+    assert 'CREATE TABLE "records"' in prompt
 
 
 @pytest.mark.parametrize("authorization", [None, "Bearer wrong-token"])
 def test_ai_query_requires_token(api_setup, authorization):
     headers = {"Authorization": authorization} if authorization else {}
     response = api_setup.post(
-        "/v1/ai/query", headers=headers, json={"question": "Show employees"}
+        "/v1/ai/query", headers=headers, json={"question": "Show records"}
     )
     assert response.status_code == 401
 
@@ -145,7 +147,11 @@ def test_openapi_documents_optional_user_key(api_setup):
     ]
 
 
-def test_generated_token_is_printed_and_authenticates(monkeypatch, capsys, tmp_path):
+def test_generated_token_is_printed_and_authenticates(
+    monkeypatch, capsys, tmp_path, spec_file
+):
+    _, save = spec_file
+    save()
     monkeypatch.delenv("API_BEARER_TOKEN", raising=False)
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     monkeypatch.setattr(utils, "DATABASE_URL", str(tmp_path / "test.db"))
@@ -162,7 +168,7 @@ def test_generated_token_is_printed_and_authenticates(monkeypatch, capsys, tmp_p
             response = client.post(
                 "/v1/ai/query",
                 headers={"Authorization": f"Bearer {token}"},
-                json={"question": "Show employees"},
+                json={"question": "Show records"},
             )
             assert response.status_code == 200
         assert capsys.readouterr().out == ""
@@ -176,7 +182,7 @@ def test_configured_token_is_not_printed(monkeypatch, capsys):
         response = client.post(
             "/v1/ai/query",
             headers={"Authorization": "Bearer configured-token"},
-            json={"question": "Show employees"},
+            json={"question": "Show records"},
         )
         assert response.status_code == 503
         assert response.json()["detail"] == "OpenAI API key is not configured."
@@ -189,7 +195,7 @@ def test_ai_query_reports_agent_errors(api_setup, monkeypatch):
     response = api_setup.post(
         "/v1/ai/query",
         headers={"Authorization": "Bearer test-token"},
-        json={"question": "Show employees"},
+        json={"question": "Show records"},
     )
     assert response.status_code == 502
     assert response.json()["detail"] == "Agent failed"
@@ -204,7 +210,7 @@ def test_ai_query_reports_model_errors(api_setup, monkeypatch):
     response = api_setup.post(
         "/v1/ai/query",
         headers={"Authorization": "Bearer test-token"},
-        json={"question": "Show employees"},
+        json={"question": "Show records"},
     )
     assert response.status_code == 502
     assert response.json()["detail"] == "Error processing input: model failed"
@@ -220,7 +226,7 @@ def test_ai_query_does_not_hide_unexpected_errors(api_setup, monkeypatch):
         api_setup.post(
             "/v1/ai/query",
             headers={"Authorization": "Bearer test-token"},
-            json={"question": "Show employees"},
+            json={"question": "Show records"},
         )
 
 

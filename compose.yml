@@ -7,3 +7,7 @@ services:
       - PYDANTIC_AI_MODEL=${PYDANTIC_AI_MODEL:-gpt-4o}
     ports:
       - 8501:8501
+    volumes:
+      - app-data:/data
+volumes:
+  app-data:
