@@ -1,20 +1,23 @@
-import os
 import streamlit as st
 from dotenv import load_dotenv
 
-from utils import init_db, process_agent
+from utils import init_db, process_agent, validate_api_key
 
 load_dotenv()
 
 
 def main() -> None:
-    st.set_page_config(page_title="Chat with my database", page_icon=":speech_balloon:")
+    st.set_page_config(page_title="Chat with my database", 
+                       page_icon=":speech_balloon:")
     st.title("Chat with my database")
     st.caption(
         "Use natural language to query SQLite database. Powered by OpenAI's GPT models and Pydantic AI."
     )
 
-    if not os.getenv("OPENAI_API_KEY"):
+    if "api_key" not in st.session_state:
+        st.session_state.api_key = None
+
+    if not st.session_state.api_key:
         api_key_input = st.text_input(
             "Please add your OpenAI API key to continue.",
             type="password",
@@ -22,7 +25,12 @@ def main() -> None:
             help="Stored only for this session.",
         )
         if api_key_input:
-            os.environ["OPENAI_API_KEY"] = api_key_input
+            st.session_state.api_key = api_key_input
+            is_valid, error_message = validate_api_key(st.session_state.api_key)
+            if not is_valid:
+                st.error(f"Invalid OpenAI API key: {error_message}")
+                st.session_state.api_key = None
+                st.stop()
         else:
             st.stop()
 
@@ -36,12 +44,8 @@ def main() -> None:
     )
 
     if user_input:
-        if not os.getenv("OPENAI_API_KEY"):
-            st.error("OPENAI_API_KEY is not set.")
-            st.stop()
-
         st.subheader("Result:")
-        result = process_agent(user_input)
+        result = process_agent(user_input, api_key=st.session_state.api_key)
         if isinstance(result, str):
             st.error(result)
         else:

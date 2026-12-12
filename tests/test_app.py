@@ -67,7 +67,9 @@ def test_init_db(setup_database):
     reason="OPENAI_API_KEY not set",
 )
 def test_process_agent_returns_sql():
-    result = process_agent("show all employees")
+    result = process_agent(
+        "show all employees", api_key=os.getenv("OPENAI_API_KEY", "")
+    )
     assert isinstance(result, list)
     assert result
     assert "name" in result[0]
