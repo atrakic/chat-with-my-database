@@ -1,0 +1,72 @@
+openapi: 3.1.0
+info:
+  title: Chat with my database API
+  version: 0.1.1
+paths:
+  /v1/ai/query:
+    post:
+      operationId: queryDatabase
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AIQuery"
+      responses:
+        "200":
+          description: Rows returned by the generated query
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+        "401":
+          description: Invalid or missing bearer token
+        "422":
+          description: Invalid request
+        "502":
+          description: AI query failed
+        "503":
+          description: API configuration unavailable
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    Employee:
+      type: object
+      x-table: employees
+      x-sqlite-strict: true
+      x-sample-data:
+        - {name: John Smith, title: Software Engineer, department: Engineering, salary: 85000}
+        - {name: Emily Johnson, title: Product Manager, department: Product, salary: 95000}
+        - {name: Michael Wong, title: Data Scientist, department: Analytics, salary: 92000}
+        - {name: Sarah Davis, title: UX Designer, department: Design, salary: 80000}
+        - {name: Robert Taylor, title: Marketing Specialist, department: Marketing, salary: 75000}
+      required: [id, name, title, department, salary]
+      properties:
+        id:
+          type: integer
+          x-primary-key: true
+          x-autoincrement: true
+        name:
+          type: string
+        title:
+          type: string
+        department:
+          type: string
+        salary:
+          type: number
+    AIQuery:
+      type: object
+      required: [question]
+      properties:
+        question:
+          type: string
+          minLength: 1
+          maxLength: 2000

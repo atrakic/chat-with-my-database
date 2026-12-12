@@ -3,23 +3,21 @@ import os
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
+from pathlib import Path
 
+from openai import APIError, OpenAI
 from pydantic import BaseModel
 from pydantic_ai import Agent
+from pydantic_ai.exceptions import AgentRunError
 from pydantic_ai.models.openai import OpenAIChatModel
+from pydantic_ai.providers.openai import OpenAIProvider
 
+if __package__:
+    from .schema import check_database_schema, initialize_schema
+else:
+    from schema import check_database_schema, initialize_schema
 
-DATABASE_URL = "mydatabase.db"
-
-DB_SCHEMA = """
-    CREATE TABLE IF NOT EXISTS employees (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL,
-        title TEXT NOT NULL,
-        department TEXT NOT NULL,
-        salary REAL NOT NULL
-    ) STRICT;
-"""
+DATABASE_URL = os.getenv("DATABASE_URL", "mydatabase.db")
 
 
 class MyModel(BaseModel):
@@ -31,7 +29,7 @@ class MyModel(BaseModel):
 @contextmanager
 def get_db() -> Iterator[sqlite3.Connection]:
     """Get a database connection."""
-    conn = sqlite3.connect(DATABASE_URL)
+    conn = sqlite3.connect(f"{Path(DATABASE_URL).resolve().as_uri()}?mode=rw", uri=True)
     conn.row_factory = sqlite3.Row
     try:
         yield conn
@@ -40,27 +38,15 @@ def get_db() -> Iterator[sqlite3.Connection]:
 
 
 def init_db(conn: sqlite3.Connection | None = None) -> None:
-    """Initialize the database with sample data."""
+    """Initialize missing tables from the schema without changing existing data."""
     if conn is None:
-        with get_db() as db_conn:
-            init_db(db_conn)
+        db_conn = sqlite3.connect(DATABASE_URL)
+        try:
+            initialize_schema(db_conn)
+        finally:
+            db_conn.close()
         return
-
-    cursor = conn.cursor()
-    cursor.execute(DB_SCHEMA)
-
-    cursor.execute("SELECT COUNT(*) FROM employees")
-    if cursor.fetchone()[0] == 0:
-        sample_data = [
-            (1, "John Smith", "Software Engineer", "Engineering", 85000),
-            (2, "Emily Johnson", "Product Manager", "Product", 95000),
-            (3, "Michael Wong", "Data Scientist", "Analytics", 92000),
-            (4, "Sarah Davis", "UX Designer", "Design", 80000),
-            (5, "Robert Taylor", "Marketing Specialist", "Marketing", 75000),
-        ]
-        cursor.executemany("INSERT INTO employees VALUES (?, ?, ?, ?, ?)", sample_data)
-
-    conn.commit()
+    initialize_schema(conn)
 
 
 def _execute_sql(
@@ -70,20 +56,53 @@ def _execute_sql(
         with get_db() as db_conn:
             return _execute_sql(query, db_conn)
 
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
-    cursor.execute(query)
-    rows = cursor.fetchall()
-    return [dict(row) for row in rows]
+    query_only = conn.execute("PRAGMA query_only").fetchone()[0]
+    try:
+        conn.execute("PRAGMA query_only = ON")
+        cursor = conn.cursor()
+        cursor.row_factory = sqlite3.Row
+        cursor.execute(query)
+        return [dict(row) for row in cursor.fetchall()]
+    finally:
+        if not query_only:
+            conn.execute("PRAGMA query_only = OFF")
+
+
+def _database_schema(conn: sqlite3.Connection) -> str:
+    rows = conn.execute(
+        "SELECT sql FROM sqlite_schema "
+        "WHERE type = 'table' AND name NOT GLOB 'sqlite_*' AND sql IS NOT NULL "
+        "ORDER BY name"
+    ).fetchall()
+    return ";\n".join(row[0].rstrip(";") for row in rows)
 
 
 # https://platform.openai.com/settings/organization/usage
+def validate_api_key(api_key: str) -> None:
+    """Verify that OpenAI accepts the supplied API key."""
+    with OpenAI(api_key=api_key) as client:
+        client.models.list()
+
+
 def process_agent(
-    user_input: str, conn: sqlite3.Connection | None = None
+    user_input: str,
+    conn: sqlite3.Connection | None = None,
+    *,
+    api_key: str | None = None,
 ) -> list[dict[str, object]] | str:
     """Process agent, run SQL, and return query results."""
+    if conn is None:
+        with get_db() as db_conn:
+            return process_agent(user_input, db_conn, api_key=api_key)
+
+    check_database_schema(conn)
     model_name = os.getenv("PYDANTIC_AI_MODEL", "gpt-4o")
-    model = OpenAIChatModel(model_name=model_name)
+    if api_key is None:
+        model = OpenAIChatModel(model_name=model_name)
+    else:
+        model = OpenAIChatModel(
+            model_name=model_name, provider=OpenAIProvider(api_key=api_key)
+        )
 
     agent = Agent(
         model=model,
@@ -94,7 +113,7 @@ def process_agent(
         that would answer the user's question.
 
         Database schema:
-        {DB_SCHEMA}
+        {_database_schema(conn)}
         """,
     )
 
@@ -113,5 +132,5 @@ def process_agent(
         if not results:
             return "No results found."
         return results
-    except Exception as e:
-        return f"Error processing input: {str(e)}"
+    except (APIError, AgentRunError, sqlite3.Error) as error:
+        return f"Error processing input: {error}"
