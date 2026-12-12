@@ -34,7 +34,7 @@ jobs:
         labels: |
             automated pr
         draft: true
-             
+
     - name: Create PR output
       run: |
         echo "Pull Request Number - ${{ steps.cpr.outputs.pull-request-number }}"

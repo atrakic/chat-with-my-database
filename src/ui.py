@@ -2,9 +2,10 @@ import os
 import streamlit as st
 from dotenv import load_dotenv
 
-from utils import init_db, process_agent
-
-load_dotenv()
+try:
+    from .utils import get_db, init_db, process_agent
+except ImportError:
+    from utils import get_db, init_db, process_agent
 
 
 def main() -> None:
@@ -27,8 +28,9 @@ def main() -> None:
             st.stop()
 
     if "db_initialized" not in st.session_state:
-        init_db()
-        st.session_state.db_initialized = True
+        with get_db() as conn:
+            init_db(conn)
+            st.session_state.db_initialized = True
 
     user_input = st.text_input(
         "Ask a question about my data:",
@@ -41,7 +43,8 @@ def main() -> None:
             st.stop()
 
         st.subheader("Result:")
-        result = process_agent(user_input)
+        with get_db() as conn:
+            result = process_agent(user_input, conn)
         if isinstance(result, str):
             st.error(result)
         else:
@@ -61,6 +64,8 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    load_dotenv()
+
     # See: https://bartbroere.eu/2023/06/17/adding-a-main-to-streamlit/
     if "__streamlitmagic__" not in locals():
         import streamlit.web.bootstrap
