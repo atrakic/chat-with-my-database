@@ -77,12 +77,82 @@ def test_ai_query_requires_token(api_setup, authorization):
     assert response.status_code == 401
 
 
+def test_ai_query_uses_each_request_key_without_changing_server_key(
+    api_setup, monkeypatch
+):
+    provider = MagicMock()
+    model = MagicMock()
+    agent = MagicMock()
+    agent.return_value.run = AsyncMock(
+        return_value=SimpleNamespace(
+            output=utils.MyModel(sql_query="SELECT 1 AS value")
+        )
+    )
+    monkeypatch.setattr(utils, "OpenAIProvider", provider)
+    monkeypatch.setattr(utils, "OpenAIChatModel", model)
+    monkeypatch.setattr(utils, "Agent", agent)
+
+    for key in ("first-user-key", "second-user-key", None):
+        headers = {"Authorization": "Bearer test-token"}
+        if key:
+            headers["X-OpenAI-Key"] = key
+        response = api_setup.post(
+            "/v1/ai/query", headers=headers, json={"question": "Show data"}
+        )
+        assert response.status_code == 200
+        assert response.json() == [{"value": 1}]
+
+    assert [call.kwargs["api_key"] for call in provider.call_args_list] == [
+        "first-user-key",
+        "second-user-key",
+    ]
+    assert "provider" not in model.call_args_list[-1].kwargs
+    assert os.environ["OPENAI_API_KEY"] == "test-key"
+
+
+def test_ai_query_accepts_user_key_without_server_key(api_setup, monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY")
+    process_agent = MagicMock(return_value=[])
+    monkeypatch.setattr("src.api.process_agent", process_agent)
+    response = api_setup.post(
+        "/v1/ai/query",
+        headers={"Authorization": "Bearer test-token", "X-OpenAI-Key": "user-key"},
+        json={"question": "Show data"},
+    )
+    assert response.status_code == 200
+    assert process_agent.call_args.kwargs["api_key"] == "user-key"
+
+
+@pytest.mark.parametrize("key", ["", "   "])
+def test_ai_query_rejects_blank_user_key(api_setup, key, monkeypatch):
+    process_agent = MagicMock()
+    monkeypatch.setattr("src.api.process_agent", process_agent)
+    response = api_setup.post(
+        "/v1/ai/query",
+        headers={"Authorization": "Bearer test-token", "X-OpenAI-Key": key},
+        json={"question": "Show data"},
+    )
+    assert response.status_code == 422
+    process_agent.assert_not_called()
+
+
+def test_openapi_documents_optional_user_key(api_setup):
+    spec = api_setup.get("/openapi.json").json()
+    assert spec["components"]["securitySchemes"]["openAIKey"]["name"] == "X-OpenAI-Key"
+    assert spec["paths"]["/v1/ai/query"]["post"]["security"] == [
+        {"bearerAuth": [], "openAIKey": []},
+        {"bearerAuth": []},
+    ]
+
+
 def test_generated_token_is_printed_and_authenticates(monkeypatch, capsys, tmp_path):
     monkeypatch.delenv("API_BEARER_TOKEN", raising=False)
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     monkeypatch.setattr(utils, "DATABASE_URL", str(tmp_path / "test.db"))
     utils.init_db()
-    monkeypatch.setattr("src.api.process_agent", lambda question, conn: [])
+    monkeypatch.setattr(
+        "src.api.process_agent", lambda question, conn, *, api_key=None: []
+    )
     with TestClient(app) as client:
         output = capsys.readouterr().out
         token = output.strip().removeprefix("Generated API bearer token: ")
@@ -113,7 +183,9 @@ def test_configured_token_is_not_printed(monkeypatch, capsys):
 
 
 def test_ai_query_reports_agent_errors(api_setup, monkeypatch):
-    monkeypatch.setattr("src.api.process_agent", lambda question, conn: "Agent failed")
+    monkeypatch.setattr(
+        "src.api.process_agent", lambda question, conn, *, api_key=None: "Agent failed"
+    )
     response = api_setup.post(
         "/v1/ai/query",
         headers={"Authorization": "Bearer test-token"},

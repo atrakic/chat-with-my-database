@@ -17,7 +17,7 @@ def test_ai_query(monkeypatch, tmp_path):
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     monkeypatch.setattr(
         "src.api.process_agent",
-        lambda question, conn: [
+        lambda question, conn, *, api_key=None: [
             dict(row) for row in conn.execute("SELECT * FROM employees")
         ],
     )

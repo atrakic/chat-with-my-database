@@ -13,8 +13,8 @@ from openapi_spec_validator import validate
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from src import cli, schema, utils  # noqa: E402
-from src.api import app  # noqa: E402
+from src import cli, schema, utils
+from src.api import app
 
 
 def test_contract_and_initialization():
@@ -44,9 +44,8 @@ def test_api_rejects_unimplemented_contract_route(monkeypatch, tmp_path):
     spec = tmp_path / "openspec.yml"
     spec.write_text(yaml.safe_dump(contract), encoding="utf-8")
     monkeypatch.setattr(schema, "SPEC_PATH", spec)
-    with pytest.raises(ValueError, match="operations do not match"):
-        with TestClient(app):
-            pass
+    with pytest.raises(ValueError, match="operations do not match"), TestClient(app):
+        pass
 
 
 def test_schema_drives_new_tables_and_detects_drift(monkeypatch, tmp_path):
@@ -186,9 +185,11 @@ def test_cli_without_arguments_shows_help(tmp_path):
     database = tmp_path / "test.db"
     env = {**os.environ, "DATABASE_URL": str(database)}
     command = [sys.executable, "-m", "src.cli"]
-    result = subprocess.run(command, env=env, capture_output=True, text=True)
+    result = subprocess.run(
+        command, env=env, capture_output=True, text=True, check=True
+    )
     help_result = subprocess.run(
-        [*command, "--help"], env=env, capture_output=True, text=True
+        [*command, "--help"], env=env, capture_output=True, text=True, check=True
     )
     assert result.returncode == help_result.returncode == 0
     assert result.stdout == help_result.stdout
@@ -261,6 +262,7 @@ def test_make_clean_preserves_database_if_docker_cleanup_fails(tmp_path):
         env=env,
         capture_output=True,
         text=True,
+        check=False,
     )
     assert result.returncode != 0
     assert database.exists()
