@@ -1,8 +1,12 @@
-# don't send local dev files to docker context
-Dockerfile
-.git/
-.github/
-.venv/
-__pycache__/
-*.pyc
-*.pyo
+*
+!pyproject.toml
+!uv.lock
+!openspec.yml
+!src/
+src/*
+!src/__init__.py
+!src/api.py
+!src/cli.py
+!src/schema.py
+!src/ui.py
+!src/utils.py

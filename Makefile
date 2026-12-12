@@ -35,11 +35,9 @@ init-db-samples:
 
 
 OPTIONS ?= --build --remove-orphans #--force-recreate
-APP ?= app
 
 docker:
 	docker-compose up $(OPTIONS) -d
-	docker inspect $(APP) --format "{{ (index (.State.Health.Log) 0).Output }}"
 
 test:
 	PYTHONPATH=. uv run pytest tests

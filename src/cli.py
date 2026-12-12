@@ -23,17 +23,22 @@ else:
     from utils import get_db, init_db
 
 
-def load_samples() -> None:
+def load_samples(*, allow_empty: bool = False) -> bool:
     """Load sample rows declared in the specification."""
     with get_db() as conn, conn:
-        load_sample_data(conn)
+        return load_sample_data(conn, allow_empty=allow_empty)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Manage the SQLite database")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("init-db", help="Create missing tables from the specification")
-    commands.add_parser("load-samples", aliases=["seed-demo"], help="Load sample data")
+    samples = commands.add_parser(
+        "load-samples", aliases=["seed-demo"], help="Load sample data"
+    )
+    samples.add_argument(
+        "--if-present", action="store_true", help="Skip if no sample rows are declared"
+    )
     commands.add_parser("api", help="Start the AI API")
     commands.add_parser("ui", help="Start the AI user interface")
 
@@ -80,8 +85,10 @@ def main() -> None:
             init_db()
             print("Database initialized.")
         elif args.command in {"load-samples", "seed-demo"}:
-            load_samples()
-            print("Sample data loaded.")
+            if load_samples(allow_empty=args.if_present):
+                print("Sample data loaded.")
+            else:
+                print("No sample data declared; skipping.")
         elif args.command == "api":
             import uvicorn
 

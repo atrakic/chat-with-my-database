@@ -39,6 +39,10 @@
 
 7. Open the application in your browser and start interacting with database using natural language queries.
 
+Docker is optional. `make docker` builds and starts the UI with a separate,
+persistent Docker volume for its database. At each startup it initializes the
+schema and loads missing sample rows, if any are declared.
+
 
 ## Schema and data
 
