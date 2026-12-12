@@ -1,11 +1,16 @@
 import os
+import sqlite3
+
 import streamlit as st
 from dotenv import load_dotenv
+from openai import APIError, AuthenticationError
 
-try:
-    from .utils import get_db, init_db, process_agent
-except ImportError:
-    from utils import get_db, init_db, process_agent
+if __package__:
+    from .schema import SchemaMismatchError, check_database_schema
+    from .utils import get_db, process_agent, validate_api_key
+else:
+    from schema import SchemaMismatchError, check_database_schema
+    from utils import get_db, process_agent, validate_api_key
 
 
 def main() -> None:
@@ -15,7 +20,10 @@ def main() -> None:
         "Use natural language to query SQLite database. Powered by OpenAI's GPT models and Pydantic AI."
     )
 
-    if not os.getenv("OPENAI_API_KEY"):
+    if "api_key" not in st.session_state:
+        st.session_state.api_key = os.getenv("OPENAI_API_KEY")
+
+    if not st.session_state.api_key:
         api_key_input = st.text_input(
             "Please add your OpenAI API key to continue.",
             type="password",
@@ -23,28 +31,36 @@ def main() -> None:
             help="Stored only for this session.",
         )
         if api_key_input:
-            os.environ["OPENAI_API_KEY"] = api_key_input
+            try:
+                validate_api_key(api_key_input)
+            except AuthenticationError:
+                st.error("OpenAI rejected the API key. Please check it and try again.")
+                st.stop()
+            except APIError:
+                st.error(
+                    "Could not validate the API key with OpenAI. Please try again."
+                )
+                st.stop()
+            st.session_state.api_key = api_key_input
         else:
             st.stop()
 
-    if "db_initialized" not in st.session_state:
+    try:
         with get_db() as conn:
-            init_db(conn)
-            st.session_state.db_initialized = True
+            check_database_schema(conn)
+    except (sqlite3.OperationalError, SchemaMismatchError) as error:
+        st.error(f"Database unavailable or schema mismatch: {error}")
+        st.stop()
 
     user_input = st.text_input(
         "Ask a question about my data:",
-        placeholder="Example: Show all employees",
+        placeholder="Example: How many records are there?",
     )
 
     if user_input:
-        if not os.getenv("OPENAI_API_KEY"):
-            st.error("OPENAI_API_KEY is not set.")
-            st.stop()
-
         st.subheader("Result:")
         with get_db() as conn:
-            result = process_agent(user_input, conn)
+            result = process_agent(user_input, conn, api_key=st.session_state.api_key)
         if isinstance(result, str):
             st.error(result)
         else:
@@ -54,11 +70,9 @@ def main() -> None:
         st.markdown(
             """
         ### Natural Language Examples:
-        - Show all employees
-        - List employees in Engineering
-        - Find the employee with the highest salary
-        - What's the average salary?
-        - Show employee count by department
+        Ask about the tables and columns in your database, for example:
+        - How many records are in a table?
+        - Summarize values by category.
         """
         )
 
