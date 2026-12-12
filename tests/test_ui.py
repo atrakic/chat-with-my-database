@@ -18,6 +18,7 @@ from src.api import app
 def ui_setup(monkeypatch, tmp_path):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.setitem(sys.modules, "utils", utils)
+    monkeypatch.setitem(sys.modules, "schema", schema)
     monkeypatch.setattr("dotenv.load_dotenv", lambda: False)
     monkeypatch.setattr(utils, "DATABASE_URL", str(tmp_path / "test.db"))
     return Path(__file__).resolve().parents[1] / "src" / "ui.py"
@@ -97,18 +98,86 @@ def test_alternate_schema_works_with_api_and_ui(monkeypatch, tmp_path, spec_file
     assert 'CREATE TABLE "products"' in agent.call_args.kwargs["system_prompt"]
 
 
-def test_ui_does_not_create_database(monkeypatch, tmp_path):
+@pytest.mark.parametrize("with_samples", [True, False])
+def test_ui_creates_missing_database_once(ui_setup, tmp_path, spec_file, with_samples):
     from streamlit.testing.v1 import AppTest
 
-    database = tmp_path / "missing.db"
-    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    contract, save = spec_file
+    if not with_samples:
+        del contract["components"]["schemas"]["TestRecord"]["x-sample-data"]
+    save()
+
+    app_test = AppTest.from_file(str(ui_setup)).run()
+    assert not app_test.exception and not app_test.error
+    with sqlite3.connect(tmp_path / "test.db") as conn:
+        assert conn.execute("SELECT COUNT(*) FROM records").fetchone()[0] == int(
+            with_samples
+        )
+        conn.execute("DELETE FROM records")
+    app_test.run()
+    with sqlite3.connect(tmp_path / "test.db") as conn:
+        assert conn.execute("SELECT COUNT(*) FROM records").fetchone()[0] == 0
+
+
+def test_ui_does_not_modify_existing_incompatible_database(
+    ui_setup, tmp_path, spec_file
+):
+    from streamlit.testing.v1 import AppTest
+
+    _, save = spec_file
+    save()
+    with sqlite3.connect(tmp_path / "test.db") as conn:
+        conn.execute("CREATE TABLE existing (value TEXT)")
+        conn.execute("INSERT INTO existing VALUES ('preserved')")
+
+    app_test = AppTest.from_file(str(ui_setup)).run()
+    assert "Database initialization or validation failed" in app_test.error[0].value
+    with sqlite3.connect(tmp_path / "test.db") as conn:
+        assert conn.execute("SELECT value FROM existing").fetchone()[0] == "preserved"
+        assert (
+            conn.execute(
+                "SELECT name FROM sqlite_schema WHERE name = 'records'"
+            ).fetchone()
+            is None
+        )
+
+
+def test_ui_failed_seed_can_be_retried(ui_setup, tmp_path, spec_file):
+    from streamlit.testing.v1 import AppTest
+
+    contract, save = spec_file
+    samples = contract["components"]["schemas"]["TestRecord"]["x-sample-data"]
+    samples.append({})
+    save()
+    app_test = AppTest.from_file(str(ui_setup)).run()
+    assert "Missing required column" in app_test.error[0].value
+    assert not (tmp_path / "test.db").exists()
+    assert not list(tmp_path.glob(".test.db.*"))
+
+    samples.pop()
+    save()
+    app_test.run()
+    assert not app_test.error
+    with sqlite3.connect(tmp_path / "test.db") as conn:
+        assert conn.execute("SELECT COUNT(*) FROM records").fetchone()[0] == 1
+
+
+def test_initialization_does_not_overwrite_concurrent_database(
+    monkeypatch, tmp_path, spec_file
+):
+    _, save = spec_file
+    save()
+    database = tmp_path / "test.db"
     monkeypatch.setattr(utils, "DATABASE_URL", str(database))
-    monkeypatch.setitem(sys.modules, "utils", utils)
-    monkeypatch.setitem(sys.modules, "schema", schema)
-    monkeypatch.setattr("dotenv.load_dotenv", lambda: False)
-    ui = Path(__file__).resolve().parents[1] / "src" / "ui.py"
 
-    app_test = AppTest.from_file(str(ui)).run()
+    def create_concurrent_database(source, destination):
+        with sqlite3.connect(destination) as conn:
+            schema.initialize_schema(conn)
+            conn.execute("INSERT INTO records (name) VALUES ('Concurrent')")
+        raise FileExistsError
 
-    assert "Database unavailable" in app_test.error[0].value
-    assert not database.exists()
+    monkeypatch.setattr(utils.os, "link", create_concurrent_database)
+    utils.init_missing_db()
+    with sqlite3.connect(database) as conn:
+        assert conn.execute("SELECT name FROM records").fetchall() == [("Concurrent",)]
+    assert not list(tmp_path.glob(".test.db.*"))
