@@ -2,6 +2,8 @@
 !pyproject.toml
 !uv.lock
 !openspec.yml
+!example/
+!example/sample.json
 !src/
 src/*
 !src/__init__.py

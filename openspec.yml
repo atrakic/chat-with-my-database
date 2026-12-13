@@ -45,17 +45,26 @@ components:
       name: X-OpenAI-Key
       description: Optional when the server has an OPENAI_API_KEY configured.
   schemas:
+    Department:
+      type: object
+      x-table: departments
+      x-sqlite-strict: true
+      x-sample-data-file: example/sample.json
+      x-unique: [[name]]
+      required: [id, name]
+      properties:
+        id:
+          type: integer
+          x-primary-key: true
+          x-autoincrement: true
+        name:
+          type: string
     Employee:
       type: object
       x-table: employees
       x-sqlite-strict: true
-      x-sample-data:
-        - {name: John Smith, title: Software Engineer, department: Engineering, salary: 85000}
-        - {name: Emily Johnson, title: Product Manager, department: Product, salary: 95000}
-        - {name: Michael Wong, title: Data Scientist, department: Analytics, salary: 92000}
-        - {name: Sarah Davis, title: UX Designer, department: Design, salary: 80000}
-        - {name: Robert Taylor, title: Marketing Specialist, department: Marketing, salary: 75000}
-      required: [id, name, title, department, salary]
+      x-sample-data-file: example/sample.json
+      required: [id, name, title, department_id, salary]
       properties:
         id:
           type: integer
@@ -65,10 +74,42 @@ components:
           type: string
         title:
           type: string
-        department:
-          type: string
+        department_id:
+          type: integer
+          x-foreign-key: {table: departments, column: id}
         salary:
           type: number
+    Project:
+      type: object
+      x-table: projects
+      x-sqlite-strict: true
+      x-sample-data-file: example/sample.json
+      x-unique: [[name]]
+      required: [id, name, department_id]
+      properties:
+        id:
+          type: integer
+          x-primary-key: true
+          x-autoincrement: true
+        name:
+          type: string
+        department_id:
+          type: integer
+          x-foreign-key: {table: departments, column: id}
+    EmployeeProject:
+      type: object
+      x-table: employee_projects
+      x-sqlite-strict: true
+      x-sample-data-file: example/sample.json
+      x-unique: [[employee_id, project_id]]
+      required: [employee_id, project_id]
+      properties:
+        employee_id:
+          type: integer
+          x-foreign-key: {table: employees, column: id}
+        project_id:
+          type: integer
+          x-foreign-key: {table: projects, column: id}
     AIQuery:
       type: object
       required: [question]

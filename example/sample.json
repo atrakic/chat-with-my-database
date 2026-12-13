@@ -1,0 +1,24 @@
+{
+  "departments": [
+    {"name": "Engineering"},
+    {"name": "Product"},
+    {"name": "Analytics"},
+    {"name": "Design"},
+    {"name": "Marketing"}
+  ],
+  "employees": [
+    {"name": "John Smith", "title": "Software Engineer", "department_id": {"$ref": {"name": "Engineering"}}, "salary": 85000},
+    {"name": "Emily Johnson", "title": "Product Manager", "department_id": {"$ref": {"name": "Product"}}, "salary": 95000},
+    {"name": "Michael Wong", "title": "Data Scientist", "department_id": {"$ref": {"name": "Analytics"}}, "salary": 92000},
+    {"name": "Sarah Davis", "title": "UX Designer", "department_id": {"$ref": {"name": "Design"}}, "salary": 80000},
+    {"name": "Robert Taylor", "title": "Marketing Specialist", "department_id": {"$ref": {"name": "Marketing"}}, "salary": 75000}
+  ],
+  "projects": [
+    {"name": "Platform", "department_id": {"$ref": {"name": "Engineering"}}},
+    {"name": "Insights", "department_id": {"$ref": {"name": "Analytics"}}}
+  ],
+  "employee_projects": [
+    {"employee_id": {"$ref": {"name": "John Smith"}}, "project_id": {"$ref": {"name": "Platform"}}},
+    {"employee_id": {"$ref": {"name": "Michael Wong"}}, "project_id": {"$ref": {"name": "Insights"}}}
+  ]
+}

@@ -23,7 +23,7 @@
    make init-db
    ```
 
-4. Optionally add sample rows to [openspec.yml](openspec.yml) and load them:
+4. Optionally load the sample rows in [example/sample.json](example/sample.json):
    ```bash
    make init-db-samples
    ```
@@ -45,17 +45,27 @@
 [openspec.yml](openspec.yml) defines the OpenAPI contract and SQLite tables.
 Object schemas with `x-table` become tables;
 `x-primary-key`, `x-autoincrement`, and `x-sqlite-strict` specify SQLite
-behavior. Database columns currently support `string`, `integer`, and `number`.
+behavior. `x-foreign-key` declares a referenced table and column; `x-unique`
+declares unique column combinations. Database columns support `string`, `integer`,
+and `number`.
 Unsupported database column constraints are rejected rather than ignored.
-Put sample rows in `x-sample-data` on each table schema. `load-samples` inserts
-rows not already present, matching all specified fields; it never updates existing
-rows. Repeated loads are idempotent. A conflicting primary key or invalid row
-aborts and rolls back the entire load.
+Put sample rows in `x-sample-data` on a table schema or point to a JSON file with
+`x-sample-data-file`. Relative file paths are resolved from `openspec.yml`.
+A shared JSON file maps each table name to its rows. In a foreign-key column,
+`{"$ref": {"name": "Engineering"}}` looks up exactly one referenced row by name.
+Referenced rows must be loaded first; table order follows the specification.
+`load-samples` inserts rows not already present, matching all specified fields; it
+never updates existing rows. Repeated loads are idempotent. A conflicting primary
+key, ambiguous reference, or invalid row aborts and rolls back the entire load.
 
-`make init-db` creates missing tables from the specification and can be run repeatedly.
-It preserves existing rows and unrelated tables. If a declared table differs from
-the specification, initialization fails without changing the database; update the
-table manually after backing up the database, or recreate a disposable database.
+`make init-db` creates missing tables and can be run repeatedly. It also migrates
+the original employee table, creating departments from existing department names
+and preserving employee IDs and data. Back up existing databases before migrating.
+Automatic migration refuses databases with views, triggers, employee indexes or
+incoming employee foreign keys; migrate those manually. Other schema differences
+fail without changing the database. Existing databases must be initialized before
+starting the application. SQLite foreign keys are enabled on application connections;
+external tools must enable `PRAGMA foreign_keys = ON` on their own connections.
 The AI receives the actual SQLite table schemas and executes queries read-only.
 
 `make clean` deletes the database selected by `DATABASE_URL` (or `mydatabase.db`
@@ -63,15 +73,16 @@ by default) and removes Docker Compose resources, volumes, and local images when
 Compose is installed. Stop the application first; database deletion is permanent.
 
 The `insert` command derives its table names, options, types, and required fields
-from the current schema. For example:
+from the current schema. For example, on a fresh database where Tech gets ID 1:
 ```bash
-uv run python -m src.cli insert employees --name Ada --title Engineer --department Tech --salary 100
+uv run python -m src.cli insert departments --name Tech
+uv run python -m src.cli insert employees --name Ada --title Engineer --department_id 1 --salary 100
 uv run python -m src.cli insert employees -h
 ```
 When there is only one table, its name may be omitted. `insert-row` accepts a
 JSON object for any declared table:
 ```bash
-uv run python -m src.cli insert-row employees '{"name":"Ada","title":"Engineer","department":"Tech","salary":100}'
+uv run python -m src.cli insert-row employees '{"name":"Ada","title":"Engineer","department_id":1,"salary":100}'
 ```
 
 ## AI API

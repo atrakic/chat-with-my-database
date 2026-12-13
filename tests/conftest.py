@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 
@@ -36,4 +37,57 @@ def spec_file(monkeypatch, tmp_path):
     def save():
         path.write_text(yaml.safe_dump(contract, sort_keys=False), encoding="utf-8")
 
+    return contract, save
+
+
+@pytest.fixture
+def relational_spec(spec_file, tmp_path):
+    contract, save = spec_file
+    contract["components"]["schemas"] = {
+        "Group": {
+            "type": "object",
+            "x-table": "groups",
+            "x-sample-data-file": "sample.json",
+            "x-unique": [["name"]],
+            "required": ["id", "name"],
+            "properties": {
+                "id": {
+                    "type": "integer",
+                    "x-primary-key": True,
+                    "x-autoincrement": True,
+                },
+                "name": {"type": "string"},
+            },
+        },
+        "Record": {
+            "type": "object",
+            "x-table": "records",
+            "x-sample-data-file": "sample.json",
+            "required": ["id", "name", "group_id"],
+            "properties": {
+                "id": {
+                    "type": "integer",
+                    "x-primary-key": True,
+                    "x-autoincrement": True,
+                },
+                "name": {"type": "string"},
+                "group_id": {
+                    "type": "integer",
+                    "x-foreign-key": {"table": "groups", "column": "id"},
+                },
+            },
+        },
+    }
+    (tmp_path / "sample.json").write_text(
+        json.dumps(
+            {
+                "groups": [{"name": "First"}, {"name": "Second"}],
+                "records": [
+                    {"name": "Example", "group_id": {"$ref": {"name": "First"}}}
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    save()
     return contract, save

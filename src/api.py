@@ -18,7 +18,6 @@ from src.schema import (
 )
 from src.utils import get_db, process_agent
 
-
 HTTP_METHODS = {"get", "put", "post", "delete", "options", "head", "patch", "trace"}
 
 
