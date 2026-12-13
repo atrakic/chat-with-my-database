@@ -247,92 +247,9 @@ def _enable_foreign_keys(
         raise ValueError("Foreign keys must be enabled before starting a transaction.")
 
 
-def _migrate_legacy_employees(
-    conn: sqlite3.Connection, model: dict[str, Any], models: dict[str, dict[str, Any]]
-) -> None:
-    legacy = {
-        "x-sqlite-strict": True,
-        "required": ["id", "name", "title", "department", "salary"],
-        "properties": {
-            "id": {"type": "integer", "x-primary-key": True, "x-autoincrement": True},
-            "name": {"type": "string"},
-            "title": {"type": "string"},
-            "department": {"type": "string"},
-            "salary": {"type": "number"},
-        },
-    }
-    ddl = conn.execute(
-        "SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = 'employees'"
-    ).fetchone()
-    if not ddl or ddl[0].rstrip(";") != _create_table("employees", legacy).rstrip(";"):
-        return
-    expected = [
-        ("id", "INTEGER", True, True, True),
-        ("name", "TEXT", True, False, False),
-        ("title", "TEXT", True, False, False),
-        ("department_id", "INTEGER", True, False, False),
-        ("salary", "REAL", True, False, False),
-    ]
-    if (
-        _columns(model) != expected
-        or model.get("x-sqlite-strict") is not True
-        or _foreign_keys(model) != [("department_id", "departments", "id")]
-        or _unique_constraints(model)
-        or "departments" not in models
-    ):
-        return
-    _check_table(conn, "departments", models["departments"])
-    dependent = conn.execute(
-        "SELECT name FROM sqlite_schema WHERE "
-        "(tbl_name = 'employees' AND type = 'index') OR type IN ('view', 'trigger')"
-    ).fetchone()
-    tables = conn.execute(
-        "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
-    ).fetchall()
-    has_inbound_keys = any(
-        row[2].lower() == "employees"
-        for (table,) in tables
-        for row in conn.execute("SELECT * FROM pragma_foreign_key_list(?)", (table,))
-    )
-    if dependent or has_inbound_keys:
-        raise SchemaMismatchError(
-            "Cannot migrate employees automatically with dependent views, indexes, "
-            "triggers, or foreign keys; migrate the database manually."
-        )
-    sequence = conn.execute(
-        "SELECT seq FROM sqlite_sequence WHERE name = 'employees'"
-    ).fetchone()
-    conn.execute(
-        "INSERT INTO departments (name) SELECT DISTINCT department FROM employees "
-        "WHERE NOT EXISTS (SELECT 1 FROM departments WHERE name = employees.department)"
-    )
-    temporary = "_employees_migration"
-    conn.execute(_create_table(temporary, model))
-    conn.execute(
-        f"INSERT INTO {_quote(temporary)} (id, name, title, department_id, salary) "
-        "SELECT e.id, e.name, e.title, d.id, e.salary "
-        "FROM employees e JOIN departments d ON d.name = e.department"
-    )
-    conn.execute("DROP TABLE employees")
-    conn.execute(f"ALTER TABLE {_quote(temporary)} RENAME TO employees")
-    if sequence:
-        conn.execute(
-            "UPDATE sqlite_sequence SET seq = MAX(seq, ?) WHERE name = 'employees'",
-            (sequence[0],),
-        )
-        if not conn.execute(
-            "SELECT 1 FROM sqlite_sequence WHERE name = 'employees'"
-        ).fetchone():
-            conn.execute(
-                "INSERT INTO sqlite_sequence (name, seq) VALUES ('employees', ?)",
-                (sequence[0],),
-            )
-
-
 def initialize_schema(conn: sqlite3.Connection) -> None:
-    """Create tables and migrate the legacy employee schema atomically."""
+    """Create tables and validate the schema atomically."""
     tables = _tables()
-    models = dict(tables)
     _enable_foreign_keys(conn, tables)
     conn.execute("SAVEPOINT initialize_schema")
     success = False
@@ -342,8 +259,6 @@ def initialize_schema(conn: sqlite3.Connection) -> None:
                 "SELECT 1 FROM sqlite_schema WHERE name = ? COLLATE NOCASE", (table,)
             ).fetchone():
                 conn.execute(_create_table(table, model))
-            elif table == "employees":
-                _migrate_legacy_employees(conn, model, models)
         check_database_schema(conn)
         for table, _ in tables:
             if conn.execute(
