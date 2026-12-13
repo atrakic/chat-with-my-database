@@ -1,3 +1,4 @@
+import json
 import sqlite3
 
 import pytest
@@ -140,3 +141,39 @@ def test_sample_loading_rolls_back_conflicting_ids(spec_file):
         with pytest.raises(sqlite3.IntegrityError), conn:
             schema.load_sample_data(conn, allow_empty=True)
         assert conn.execute("SELECT name FROM records").fetchall() == [("Existing",)]
+
+
+def test_sample_loading_reads_external_json(spec_file, tmp_path, monkeypatch):
+    contract, save = spec_file
+    record = contract["components"]["schemas"]["TestRecord"]
+    del record["x-sample-data"]
+    record["x-sample-data-file"] = "data/employees.json"
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    (data_dir / "employees.json").write_text(
+        json.dumps([{"name": "External"}]),
+        encoding="utf-8",
+    )
+    save()
+
+    with sqlite3.connect(":memory:") as conn:
+        schema.initialize_schema(conn)
+        assert schema.load_sample_data(conn)
+        assert conn.execute("SELECT name FROM records").fetchone() == ("External",)
+
+
+def test_sample_loading_rejects_external_json_objects(spec_file, tmp_path):
+    contract, save = spec_file
+    record = contract["components"]["schemas"]["TestRecord"]
+    del record["x-sample-data"]
+    record["x-sample-data-file"] = "employees.json"
+    tmp_path.joinpath("employees.json").write_text(
+        json.dumps({"name": "Not a list"}),
+        encoding="utf-8",
+    )
+    save()
+
+    with sqlite3.connect(":memory:") as conn:
+        schema.initialize_schema(conn)
+        with pytest.raises(ValueError, match="must be a list of objects"):
+            schema.load_sample_data(conn)

@@ -47,10 +47,11 @@ Object schemas with `x-table` become tables;
 `x-primary-key`, `x-autoincrement`, and `x-sqlite-strict` specify SQLite
 behavior. Database columns currently support `string`, `integer`, and `number`.
 Unsupported database column constraints are rejected rather than ignored.
-Put sample rows in `x-sample-data` on each table schema. `load-samples` inserts
-rows not already present, matching all specified fields; it never updates existing
-rows. Repeated loads are idempotent. A conflicting primary key or invalid row
-aborts and rolls back the entire load.
+Put sample rows in `x-sample-data` on a table schema or point to a JSON file with
+`x-sample-data-file`. Relative file paths are resolved from `openspec.yml`.
+`load-samples` inserts rows not already present, matching all specified fields; it
+never updates existing rows. Repeated loads are idempotent. A conflicting primary
+key or invalid row aborts and rolls back the entire load.
 
 `make init-db` creates missing tables from the specification and can be run repeatedly.
 It preserves existing rows and unrelated tables. If a declared table differs from

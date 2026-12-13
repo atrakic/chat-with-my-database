@@ -49,12 +49,7 @@ components:
       type: object
       x-table: employees
       x-sqlite-strict: true
-      x-sample-data:
-        - {name: John Smith, title: Software Engineer, department: Engineering, salary: 85000}
-        - {name: Emily Johnson, title: Product Manager, department: Product, salary: 95000}
-        - {name: Michael Wong, title: Data Scientist, department: Analytics, salary: 92000}
-        - {name: Sarah Davis, title: UX Designer, department: Design, salary: 80000}
-        - {name: Robert Taylor, title: Marketing Specialist, department: Marketing, salary: 75000}
+      x-sample-data-file: example/employees.json
       required: [id, name, title, department, salary]
       properties:
         id:

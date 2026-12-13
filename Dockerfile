@@ -15,6 +15,7 @@ RUN useradd --system --create-home app && install -d -o app -g app /data
 COPY --from=builder /opt/venv /opt/venv
 COPY src/ ./src/
 COPY openspec.yml ./
+COPY example/ ./example/
 ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONPATH=/app/src \
     DATABASE_URL=/data/mydatabase.db

@@ -1,3 +1,4 @@
+import json
 import math
 import re
 import sqlite3
@@ -226,11 +227,26 @@ def insert_row(conn: sqlite3.Connection, table: str, values: dict[str, Any]) -> 
 def load_sample_data(conn: sqlite3.Connection, *, allow_empty: bool = False) -> bool:
     """Insert missing sample rows without changing existing records."""
     check_database_schema(conn)
-    samples = [
-        (table, model["x-sample-data"])
-        for table, model in _tables()
-        if "x-sample-data" in model
-    ]
+    samples = []
+    for table, model in _tables():
+        inline = "x-sample-data" in model
+        external = "x-sample-data-file" in model
+        if inline and external:
+            raise ValueError(
+                f"Sample data for {table!r} cannot use both inline and file declarations."
+            )
+        if external:
+            filename = model["x-sample-data-file"]
+            if not isinstance(filename, str) or not filename:
+                raise ValueError(
+                    f"Sample data file for {table!r} must be a non-empty string."
+                )
+            path = (SPEC_PATH.resolve().parent / filename).resolve()
+            with path.open(encoding="utf-8") as source:
+                rows = json.load(source)
+            samples.append((table, rows))
+        elif inline:
+            samples.append((table, model["x-sample-data"]))
     for table, rows in samples:
         if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
             raise ValueError(f"Sample data for {table!r} must be a list of objects.")
