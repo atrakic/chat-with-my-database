@@ -30,6 +30,7 @@ def get_db() -> Iterator[sqlite3.Connection]:
     conn = sqlite3.connect(f"{Path(DATABASE_URL).resolve().as_uri()}?mode=rw", uri=True)
     conn.row_factory = sqlite3.Row
     try:
+        conn.execute("PRAGMA foreign_keys = ON")
         yield conn
     finally:
         conn.close()
@@ -55,6 +56,7 @@ def init_missing_db() -> None:
     os.close(fd)
     try:
         with closing(sqlite3.connect(temp_name)) as conn, conn:
+            conn.execute("PRAGMA foreign_keys = ON")
             conn.execute("BEGIN")
             initialize_schema(conn)
             load_sample_data(conn, allow_empty=True)

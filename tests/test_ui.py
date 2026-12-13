@@ -24,7 +24,9 @@ def ui_setup(monkeypatch, tmp_path):
     return Path(__file__).resolve().parents[1] / "src" / "ui.py"
 
 
-def test_process_agent_uses_explicit_session_key(monkeypatch):
+def test_process_agent_uses_explicit_session_key(monkeypatch, spec_file):
+    _, save = spec_file
+    save()
     provider = MagicMock()
     model = MagicMock()
     agent = MagicMock()
