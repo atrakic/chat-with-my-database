@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
+from src import sqlite_agent as ai_agent
 from src import utils
 from src.api import app
 from src.cli import load_samples
@@ -43,17 +44,17 @@ def api_setup(monkeypatch, tmp_path, spec_file):
 
 
 def test_ai_query_uses_all_table_schemas(api_setup, monkeypatch):
-    monkeypatch.setattr(utils, "OpenAIChatModel", MagicMock())
+    monkeypatch.setattr(ai_agent, "OpenAIChatModel", MagicMock())
     agent = MagicMock()
     agent.return_value.run = AsyncMock(
         return_value=SimpleNamespace(
-            output=utils.MyModel(
+            output=ai_agent.MyModel(
                 sql_query="SELECT r.name, d.label FROM records r "
                 "JOIN details d ON r.id = d.record_id"
             )
         )
     )
-    monkeypatch.setattr(utils, "Agent", agent)
+    monkeypatch.setattr(ai_agent, "Agent", agent)
 
     response = api_setup.post(
         "/v1/ai/query",
@@ -85,12 +86,12 @@ def test_ai_query_uses_each_request_key_without_changing_server_key(
     agent = MagicMock()
     agent.return_value.run = AsyncMock(
         return_value=SimpleNamespace(
-            output=utils.MyModel(sql_query="SELECT 1 AS value")
+            output=ai_agent.MyModel(sql_query="SELECT 1 AS value")
         )
     )
-    monkeypatch.setattr(utils, "OpenAIProvider", provider)
-    monkeypatch.setattr(utils, "OpenAIChatModel", model)
-    monkeypatch.setattr(utils, "Agent", agent)
+    monkeypatch.setattr(ai_agent, "OpenAIProvider", provider)
+    monkeypatch.setattr(ai_agent, "OpenAIChatModel", model)
+    monkeypatch.setattr(ai_agent, "Agent", agent)
 
     for key in ("first-user-key", "second-user-key", None):
         headers = {"Authorization": "Bearer test-token"}
@@ -200,10 +201,12 @@ def test_ai_query_reports_agent_errors(api_setup, monkeypatch):
 
 
 def test_ai_query_reports_model_errors(api_setup, monkeypatch):
-    monkeypatch.setattr(utils, "OpenAIChatModel", MagicMock())
+    monkeypatch.setattr(ai_agent, "OpenAIChatModel", MagicMock())
     agent = MagicMock()
-    agent.return_value.run = AsyncMock(side_effect=utils.AgentRunError("model failed"))
-    monkeypatch.setattr(utils, "Agent", agent)
+    agent.return_value.run = AsyncMock(
+        side_effect=ai_agent.AgentRunError("model failed")
+    )
+    monkeypatch.setattr(ai_agent, "Agent", agent)
 
     response = api_setup.post(
         "/v1/ai/query",
@@ -215,10 +218,10 @@ def test_ai_query_reports_model_errors(api_setup, monkeypatch):
 
 
 def test_ai_query_does_not_hide_unexpected_errors(api_setup, monkeypatch):
-    monkeypatch.setattr(utils, "OpenAIChatModel", MagicMock())
+    monkeypatch.setattr(ai_agent, "OpenAIChatModel", MagicMock())
     agent = MagicMock()
     agent.return_value.run = AsyncMock(side_effect=ValueError("unexpected"))
-    monkeypatch.setattr(utils, "Agent", agent)
+    monkeypatch.setattr(ai_agent, "Agent", agent)
 
     with pytest.raises(ValueError, match="unexpected"):
         api_setup.post(
@@ -238,7 +241,7 @@ def test_query_execution_blocks_writes_and_restores_connection():
 
         conn.create_function("write_item", 0, write_item)
         with pytest.raises(sqlite3.OperationalError):
-            utils._execute_sql("SELECT write_item()", conn)
+            ai_agent._execute_sql("SELECT write_item()", conn)
         assert conn.execute("SELECT COUNT(*) FROM items").fetchone()[0] == 0
         assert conn.execute("PRAGMA query_only").fetchone()[0] == 0
         conn.execute("INSERT INTO items VALUES (2)")

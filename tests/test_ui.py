@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from src import cli, schema, utils
+from src import sqlite_agent as ai_agent
 from src.api import app
 
 
@@ -32,16 +33,16 @@ def test_process_agent_uses_explicit_session_key(monkeypatch, spec_file):
     agent = MagicMock()
     agent.return_value.run = AsyncMock(
         return_value=SimpleNamespace(
-            output=utils.MyModel(sql_query="SELECT 1 AS value")
+            output=ai_agent.MyModel(sql_query="SELECT 1 AS value")
         )
     )
-    monkeypatch.setattr(utils, "OpenAIProvider", provider)
-    monkeypatch.setattr(utils, "OpenAIChatModel", model)
-    monkeypatch.setattr(utils, "Agent", agent)
+    monkeypatch.setattr(ai_agent, "OpenAIProvider", provider)
+    monkeypatch.setattr(ai_agent, "OpenAIChatModel", model)
+    monkeypatch.setattr(ai_agent, "Agent", agent)
 
     with sqlite3.connect(":memory:") as conn:
         utils.init_db(conn)
-        result = utils.process_agent("one", conn, api_key="session-key")
+        result = ai_agent.process_agent("one", conn, api_key="session-key")
 
     provider.assert_called_once_with(api_key="session-key")
     assert model.call_args.kwargs["provider"] is provider.return_value
@@ -64,15 +65,15 @@ def test_alternate_schema_works_with_api_and_ui(monkeypatch, tmp_path, spec_file
     monkeypatch.setattr(utils, "DATABASE_URL", str(tmp_path / "test.db"))
     monkeypatch.setenv("API_BEARER_TOKEN", "test-token")
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
-    monkeypatch.setattr(utils, "OpenAIChatModel", MagicMock())
-    monkeypatch.setattr(utils, "OpenAIProvider", MagicMock())
+    monkeypatch.setattr(ai_agent, "OpenAIChatModel", MagicMock())
+    monkeypatch.setattr(ai_agent, "OpenAIProvider", MagicMock())
     agent = MagicMock()
     agent.return_value.run = AsyncMock(
         return_value=SimpleNamespace(
-            output=utils.MyModel(sql_query="SELECT sku, price FROM products")
+            output=ai_agent.MyModel(sql_query="SELECT sku, price FROM products")
         )
     )
-    monkeypatch.setattr(utils, "Agent", agent)
+    monkeypatch.setattr(ai_agent, "Agent", agent)
 
     for command in ("init-db", "load-samples"):
         monkeypatch.setattr(sys, "argv", ["cli", command])

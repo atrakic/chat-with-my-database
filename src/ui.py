@@ -7,7 +7,8 @@ from dotenv import load_dotenv
 from openai import APIError, AuthenticationError
 
 from src.schema import check_database_schema
-from src.utils import get_db, init_missing_db, process_agent, validate_api_key
+from src.sqlite_agent import process_agent
+from src.utils import get_db, init_missing_db, validate_api_key
 
 
 def main() -> None:

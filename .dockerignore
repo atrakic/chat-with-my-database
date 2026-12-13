@@ -3,12 +3,5 @@
 !uv.lock
 !openspec.yml
 !example/
-!example/sample.json
+!example/*
 !src/
-src/*
-!src/__init__.py
-!src/api.py
-!src/cli.py
-!src/schema.py
-!src/ui.py
-!src/utils.py

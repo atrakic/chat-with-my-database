@@ -16,7 +16,8 @@ from src.schema import (
     load_contract,
     operation_path,
 )
-from src.utils import get_db, process_agent
+from src.sqlite_agent import process_agent
+from src.utils import get_db
 
 HTTP_METHODS = {"get", "put", "post", "delete", "options", "head", "patch", "trace"}
 
