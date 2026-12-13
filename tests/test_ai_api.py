@@ -2,7 +2,6 @@ import os
 import runpy
 import sqlite3
 import sys
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -16,13 +15,12 @@ from src.api import app
 from src.cli import load_samples
 
 
-def test_direct_execution_starts_server(monkeypatch):
-    api_path = Path(__file__).resolve().parents[1] / "src" / "api.py"
-    monkeypatch.syspath_prepend(str(api_path.parent))
+def test_module_execution_starts_server(monkeypatch):
     run = MagicMock()
     monkeypatch.setattr("uvicorn.run", run)
+    monkeypatch.delitem(sys.modules, "src.api", raising=False)
 
-    namespace = runpy.run_path(str(api_path), run_name="__main__")
+    namespace = runpy.run_module("src.api", run_name="__main__")
 
     run.assert_called_once_with(namespace["app"], host="127.0.0.1", port=8000)
 

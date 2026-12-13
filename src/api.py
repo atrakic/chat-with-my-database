@@ -11,20 +11,12 @@ from fastapi.routing import APIRoute
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
-if __package__:
-    from .schema import (
-        SchemaMismatchError,
-        load_contract,
-        operation_path,
-    )
-    from .utils import get_db, process_agent
-else:
-    from schema import (
-        SchemaMismatchError,
-        load_contract,
-        operation_path,
-    )
-    from utils import get_db, process_agent
+from src.schema import (
+    SchemaMismatchError,
+    load_contract,
+    operation_path,
+)
+from src.utils import get_db, process_agent
 
 
 HTTP_METHODS = {"get", "put", "post", "delete", "options", "head", "patch", "trace"}

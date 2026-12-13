@@ -6,12 +6,8 @@ import yaml
 from dotenv import load_dotenv
 from openai import APIError, AuthenticationError
 
-if __package__:
-    from .schema import check_database_schema
-    from .utils import get_db, init_missing_db, process_agent, validate_api_key
-else:
-    from schema import check_database_schema
-    from utils import get_db, init_missing_db, process_agent, validate_api_key
+from src.schema import check_database_schema
+from src.utils import get_db, init_missing_db, process_agent, validate_api_key
 
 
 def main() -> None:

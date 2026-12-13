@@ -5,22 +5,13 @@ import subprocess
 import sys
 from pathlib import Path
 
-if __package__:
-    from .schema import (
-        insert_row,
-        load_sample_data,
-        table_columns,
-        table_names,
-    )
-    from .utils import get_db, init_db
-else:
-    from schema import (
-        insert_row,
-        load_sample_data,
-        table_columns,
-        table_names,
-    )
-    from utils import get_db, init_db
+from src.schema import (
+    insert_row,
+    load_sample_data,
+    table_columns,
+    table_names,
+)
+from src.utils import get_db, init_db
 
 
 def load_samples(*, allow_empty: bool = False) -> bool:
@@ -92,10 +83,8 @@ def main() -> None:
         elif args.command == "api":
             import uvicorn
 
-            if __package__:
-                from .api import app
-            else:
-                from api import app
+            from src.api import app
+
             uvicorn.run(app, host="127.0.0.1", port=8000)
         elif args.command == "ui":
             ui_path = Path(__file__).resolve().parent / "ui.py"
