@@ -3,7 +3,7 @@ import os
 import sqlite3
 import tempfile
 from collections.abc import Iterator
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, nullcontext
 from pathlib import Path
 
 from openai import APIError, OpenAI
@@ -40,14 +40,12 @@ def get_db() -> Iterator[sqlite3.Connection]:
 
 def init_db(conn: sqlite3.Connection | None = None) -> None:
     """Initialize missing tables from the schema without changing existing data."""
-    if conn is None:
-        db_conn = sqlite3.connect(DATABASE_URL)
-        try:
-            initialize_schema(db_conn)
-        finally:
-            db_conn.close()
-        return
-    initialize_schema(conn)
+    with (
+        nullcontext(conn)
+        if conn is not None
+        else closing(sqlite3.connect(DATABASE_URL)) as db
+    ):
+        initialize_schema(db)
 
 
 def init_missing_db() -> None:
@@ -71,20 +69,13 @@ def init_missing_db() -> None:
         Path(temp_name).unlink()
 
 
-def _execute_sql(
-    query: str, conn: sqlite3.Connection | None = None
-) -> list[dict[str, object]]:
-    if conn is None:
-        with get_db() as db_conn:
-            return _execute_sql(query, db_conn)
-
+def _execute_sql(query: str, conn: sqlite3.Connection) -> list[dict[str, object]]:
     query_only = conn.execute("PRAGMA query_only").fetchone()[0]
     try:
         conn.execute("PRAGMA query_only = ON")
         cursor = conn.cursor()
         cursor.row_factory = sqlite3.Row
-        cursor.execute(query)
-        return [dict(row) for row in cursor.fetchall()]
+        return [dict(row) for row in cursor.execute(query).fetchall()]
     finally:
         if not query_only:
             conn.execute("PRAGMA query_only = OFF")
@@ -106,28 +97,13 @@ def validate_api_key(api_key: str) -> None:
         client.models.list()
 
 
-def process_agent(
-    user_input: str,
-    conn: sqlite3.Connection | None = None,
-    *,
-    api_key: str | None = None,
-) -> list[dict[str, object]] | str:
-    """Process agent, run SQL, and return query results."""
-    if conn is None:
-        with get_db() as db_conn:
-            return process_agent(user_input, db_conn, api_key=api_key)
-
-    check_database_schema(conn)
+def build_agent(conn: sqlite3.Connection, api_key: str | None = None) -> Agent:
+    """Create the SQL-writing agent for the database schema."""
     model_name = os.getenv("PYDANTIC_AI_MODEL", "gpt-4o")
-    if api_key is None:
-        model = OpenAIChatModel(model_name=model_name)
-    else:
-        model = OpenAIChatModel(
-            model_name=model_name, provider=OpenAIProvider(api_key=api_key)
-        )
-
-    agent = Agent(
-        model=model,
+    provider = OpenAIProvider(api_key=api_key) if api_key is not None else None
+    kwargs = {"provider": provider} if provider else {}
+    return Agent(
+        model=OpenAIChatModel(model_name=model_name, **kwargs),
         output_type=MyModel,
         system_prompt=f"""
         You are an agent that can write SQL queries for a SQLite database.
@@ -139,20 +115,23 @@ def process_agent(
         """,
     )
 
-    async def _run_agent() -> MyModel:
-        response = await agent.run(user_input)
-        return response.output
 
-    try:
-        output = asyncio.run(_run_agent())
-        sql_query = output.sql_query.strip()
-        if not sql_query.lower().startswith("select"):
-            return "Only SELECT queries are allowed."
-        if ";" in sql_query[:-1]:
-            return "Only single SELECT statements are allowed."
-        results = _execute_sql(sql_query, conn)
-        if not results:
-            return "No results found."
-        return results
-    except (APIError, AgentRunError, sqlite3.Error) as error:
-        return f"Error processing input: {error}"
+def process_agent(
+    user_input: str,
+    conn: sqlite3.Connection | None = None,
+    *,
+    api_key: str | None = None,
+) -> list[dict[str, object]] | str:
+    """Process agent, run SQL, and return query results."""
+    with nullcontext(conn) if conn is not None else get_db() as db:
+        check_database_schema(db)
+        agent = build_agent(db, api_key)
+        try:
+            sql_query = asyncio.run(agent.run(user_input)).output.sql_query.strip()
+            if not sql_query.lower().startswith("select"):
+                return "Only SELECT queries are allowed."
+            if ";" in sql_query[:-1]:
+                return "Only single SELECT statements are allowed."
+            return _execute_sql(sql_query, db) or "No results found."
+        except (APIError, AgentRunError, sqlite3.Error) as error:
+            return f"Error processing input: {error}"

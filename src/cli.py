@@ -98,33 +98,25 @@ def main() -> None:
                 from api import app
             uvicorn.run(app, host="127.0.0.1", port=8000)
         elif args.command == "ui":
+            ui_path = Path(__file__).resolve().parent / "ui.py"
             subprocess.run(
-                [
-                    sys.executable,
-                    "-m",
-                    "streamlit",
-                    "run",
-                    str(Path(__file__).resolve().parent / "ui.py"),
-                ],
-                check=True,
+                [sys.executable, "-m", "streamlit", "run", str(ui_path)], check=True
             )
-        elif args.command == "insert":
-            values = {
-                name: value
-                for index, (name, _, _, _, auto) in enumerate(
-                    table_columns(args._table)
-                )
-                if not auto and (value := getattr(args, f"_field_{index}")) is not None
-            }
+        else:
+            if args.command == "insert":
+                values = {
+                    name: value
+                    for index, (name, *_, auto) in enumerate(table_columns(args._table))
+                    if not auto
+                    and (value := getattr(args, f"_field_{index}")) is not None
+                }
+                table = args._table
+            else:
+                table, values = args.table, json.loads(args.data)
+                if not isinstance(values, dict):
+                    raise ValueError("Row data must be a JSON object")
             with get_db() as conn, conn:
-                insert_row(conn, args._table, values)
-            print("Record inserted.")
-        elif args.command == "insert-row":
-            values = json.loads(args.data)
-            if not isinstance(values, dict):
-                raise ValueError("Row data must be a JSON object")
-            with get_db() as conn, conn:
-                insert_row(conn, args.table, values)
+                insert_row(conn, table, values)
             print("Record inserted.")
     except (OSError, sqlite3.Error, subprocess.CalledProcessError, ValueError) as error:
         parser.error(str(error))
