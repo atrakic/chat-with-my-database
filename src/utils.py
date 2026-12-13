@@ -13,10 +13,7 @@ from pydantic_ai.exceptions import AgentRunError
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
 
-if __package__:
-    from .schema import check_database_schema, initialize_schema, load_sample_data
-else:
-    from schema import check_database_schema, initialize_schema, load_sample_data
+from src.schema import check_database_schema, initialize_schema, load_sample_data
 
 DATABASE_URL = os.getenv("DATABASE_URL", "mydatabase.db")
 
