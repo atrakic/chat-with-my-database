@@ -97,13 +97,20 @@ def validate_api_key(api_key: str) -> None:
         client.models.list()
 
 
-def build_agent(conn: sqlite3.Connection, api_key: str | None = None) -> Agent:
+def build_agent(
+    conn: sqlite3.Connection, api_key: str | None = None
+) -> Agent[None, MyModel]:
     """Create the SQL-writing agent for the database schema."""
     model_name = os.getenv("PYDANTIC_AI_MODEL", "gpt-4o")
-    provider = OpenAIProvider(api_key=api_key) if api_key is not None else None
-    kwargs = {"provider": provider} if provider else {}
+    model = (
+        OpenAIChatModel(model_name=model_name)
+        if api_key is None
+        else OpenAIChatModel(
+            model_name=model_name, provider=OpenAIProvider(api_key=api_key)
+        )
+    )
     return Agent(
-        model=OpenAIChatModel(model_name=model_name, **kwargs),
+        model=model,
         output_type=MyModel,
         system_prompt=f"""
         You are an agent that can write SQL queries for a SQLite database.
