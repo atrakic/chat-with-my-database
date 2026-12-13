@@ -27,14 +27,16 @@ else:
     from utils import get_db, process_agent
 
 
+HTTP_METHODS = {"get", "put", "post", "delete", "options", "head", "patch", "trace"}
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    methods = {"get", "put", "post", "delete", "options", "head", "patch", "trace"}
     expected = {
         (path, method.upper())
         for path, operations in load_contract()["paths"].items()
         for method in operations
-        if method in methods
+        if method in HTTP_METHODS
     }
     actual = {
         (route.path, method)
@@ -56,12 +58,9 @@ app = FastAPI(lifespan=lifespan)
 app.openapi = load_contract
 bearer_scheme = HTTPBearer(auto_error=False)
 
-question_schema = load_contract()["components"]["schemas"]["AIQuery"]["properties"][
-    "question"
-]
-openai_key_header = load_contract()["components"]["securitySchemes"]["openAIKey"][
-    "name"
-]
+contract = load_contract()
+question_schema = contract["components"]["schemas"]["AIQuery"]["properties"]["question"]
+openai_key_header = contract["components"]["securitySchemes"]["openAIKey"]["name"]
 
 
 class AIQuery(BaseModel):
