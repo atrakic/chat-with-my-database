@@ -5,7 +5,7 @@
 ![Example Usage](docs/example.png)
 
 ## Description
-`chat-with-my-database` is a project that enables users to interact with database using natural language.
+`chat-with-my-database` project enables users to interact with database using natural language.
 
 ## Usage
 1. Clone the repository:
@@ -28,9 +28,7 @@
    make init-db-samples
    ```
 
-5. Optionally set `OPENAI_API_KEY` in your environment or `.env` file. Otherwise,
-   enter an OpenAI API key in the app; it is validated and kept in your Streamlit
-   session rather than the process environment.
+5. Optionally set `OPENAI_API_KEY` in your environment or `.env` file.
 
 6. Start the application:
    ```bash
@@ -49,24 +47,19 @@ behavior. `x-foreign-key` declares a referenced table and column; `x-unique`
 declares unique column combinations. Database columns support `string`, `integer`,
 and `number`.
 Unsupported database column constraints are rejected rather than ignored.
+
+### Autodata loading
 Put sample rows in `x-sample-data` on a table schema or point to a JSON file with
 `x-sample-data-file`. Relative file paths are resolved from `openspec.yml`.
 A shared JSON file maps each table name to its rows. In a foreign-key column,
 `{"$ref": {"name": "Engineering"}}` looks up exactly one referenced row by name.
 Referenced rows must be loaded first; table order follows the specification.
+
 `load-samples` inserts rows not already present, matching all specified fields; it
 never updates existing rows. Repeated loads are idempotent. A conflicting primary
 key, ambiguous reference, or invalid row aborts and rolls back the entire load.
 
-`make init-db` creates missing tables and can be run repeatedly. It also migrates
-the original employee table, creating departments from existing department names
-and preserving employee IDs and data. Back up existing databases before migrating.
-Automatic migration refuses databases with views, triggers, employee indexes or
-incoming employee foreign keys; migrate those manually. Other schema differences
-fail without changing the database. Existing databases must be initialized before
-starting the application. SQLite foreign keys are enabled on application connections;
-external tools must enable `PRAGMA foreign_keys = ON` on their own connections.
-The AI receives the actual SQLite table schemas and executes queries read-only.
+`make init-db` creates missing tables and can be run repeatedly.
 
 `make clean` deletes the database selected by `DATABASE_URL` (or `mydatabase.db`
 by default) and removes Docker Compose resources, volumes, and local images when
@@ -92,9 +85,6 @@ Start the API:
 ```bash
 make api
 ```
-
-Alternatively, run `uv run uvicorn src.api:app`. If `API_BEARER_TOKEN` is not
-set, a token is generated and printed to the server console at startup.
 To use a fixed token and an optional server-side OpenAI key instead:
 
 ```bash
